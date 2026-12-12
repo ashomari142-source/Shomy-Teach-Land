@@ -1,236 +1,90 @@
-const os = require('os');
 const axios = require('axios');
 const fs = require('fs');
-const path = require('path');
 const { OMMY_IMAGE_URL, OMMY_IMAGE_PATH, hasLocalOmmyImage } = require('../lib/ommyMedia');
 const { ButtonV2 } = require('../lib/messageBuilder');
 
 // ═══════════════════════════════════════════════════════════════
-// 👑 OWNER PROFILE COMMAND - SHOMY TEACH CONFIGURATION
+// 👑 OWNER PROFILE COMMAND - MODERN & PROFESSIONAL
 // ═══════════════════════════════════════════════════════════════
 
 const CONFIG = {
-    FOOTER: '👑 SHOMY TEACH • OWNER PROFILE 👑',
+    FOOTER: '© SHOMY TEACH TECHNOLOGY',
     OWNER: {
         NAME: 'Shomy Teach',
-        TITLE: 'Base Developer & Bot Creator',
+        TITLE: 'Base Developer & Creator',
         LOCATION: 'Tanzania 🇹🇿',
         PHONE_1: '255790991272',
-        PHONE_2: '255612130873',
-        STATUS: '🟢 Active Developer'
+        PHONE_2: '255612130873'
     },
     IMAGE_PATH: OMMY_IMAGE_PATH
 };
 
-/**
- * Main owner command handler
- * Displays owner profile with contact information and profile image
- */
 const ownerCommand = async (sock, chatId, message) => {
     const safeMessage = message || {};
     const messageKey = safeMessage.key || {};
-    
-    console.log('[📋 Owner] Command invoked by:', messageKey.participant || messageKey.remoteJid || 'Unknown');
+    const mentionJid = messageKey.participant || messageKey.remoteJid;
 
     try {
-        // ═══════════════════════════════════════════════════════════════
-        // STATUS MESSAGE - FORMATTED WITH EMOJIS AND STRUCTURE
-        // ═══════════════════════════════════════════════════════════════
-        const statusMessage = `
-╔═══════════════════════════════════════╗
-║  👑 *SHOMY TEACH - OWNER PROFILE* 👑  ║
-╚═══════════════════════════════════════╝
+        // ────────────────────────────────────────────────
+        // 1. MODERN MESSAGE UI (Clean & Professional)
+        // ────────────────────────────────────────────────
+        const profileText = `
+👑 *${CONFIG.OWNER.NAME.toUpperCase()}*
+_${CONFIG.OWNER.TITLE}_
 
-╭────────────────────────────────────╮
-│ 👤 *PERSONAL INFORMATION*
-├────────────────────────────────────┤
-│ 📛 *Name:* ${CONFIG.OWNER.NAME}
-│ 💼 *Title:* ${CONFIG.OWNER.TITLE}
-│ 📍 *Location:* ${CONFIG.OWNER.LOCATION}
-│ 🟢 *Status:* ${CONFIG.OWNER.STATUS}
-╰────────────────────────────────────╯
+📍 *Location:* ${CONFIG.OWNER.LOCATION}
+🟢 *Status:* Active Developer
 
-╭────────────────────────────────────╮
-│ 📱 *CONTACT METHODS*
-├────────────────────────────────────┤
-│ ☎️ Line 1: ${CONFIG.OWNER.PHONE_1}
-│ ☎️ Line 2: ${CONFIG.OWNER.PHONE_2}
-╰────────────────────────────────────╯
+📱 *Contact Lines*
+• +${CONFIG.OWNER.PHONE_1}
+• +${CONFIG.OWNER.PHONE_2}
 
-✨ *_Shomy Teach Technology™_*
-`.trim();
+✨ _Thank you for using my bot!_`.trim();
 
-        // ═══════════════════════════════════════════════════════════════
-        // INTERACTIVE BUTTONS - CONTACT OPTIONS
-        // ═══════════════════════════════════════════════════════════════
-        const contactButtons = [
-            { 
-                buttonId: `phone:${CONFIG.OWNER.PHONE_1}`, 
-                buttonText: { displayText: `☎️ Call Line 1` }, 
-                type: 1 
-            },
-            { 
-                buttonId: `phone:${CONFIG.OWNER.PHONE_2}`, 
-                buttonText: { displayText: `☎️ Call Line 2` }, 
-                type: 1 
-            }
-        ];
-
-        // ═══════════════════════════════════════════════════════════════
-        // IMAGE HANDLING - LOCAL & REMOTE FALLBACK
-        // ═══════════════════════════════════════════════════════════════
-
-        /**
-         * Load profile image from local storage
-         * @returns {Buffer|null} Image buffer or null if not found
-         */
-        const getLocalImage = () => {
-            try {
-                const imagePath = CONFIG.IMAGE_PATH;
-                console.log('  📦 Checking local image at:', imagePath);
-                
-                if (hasLocalOmmyImage()) {
-                    const imageBuffer = fs.readFileSync(imagePath);
-                    console.log('  ✅ Local image found -', imageBuffer.length, 'bytes');
-                    return imageBuffer;
-                } else {
-                    console.log('  ⚠️  Local image not found at:', imagePath);
-                    return null;
-                }
-            } catch (error) {
-                console.error('  ❌ Error reading local image:', error.message);
-                return null;
-            }
-        };
-
-        /**
-         * Fetch image from remote URL
-         * @param {string} url - Remote image URL
-         * @returns {Promise<Buffer>} Image buffer
-         */
-        const fetchRemoteImage = async (url) => {
-            console.log('  🌐 Fetching from remote:', url);
-            const response = await axios.get(url, { 
-                responseType: 'arraybuffer', 
-                timeout: 10000 
-            });
-            return Buffer.from(response.data);
-        };
-
-        /**
-         * Resize image to specified dimensions
-         * @param {Buffer} buffer - Image buffer
-         * @param {number} width - Target width
-         * @param {number} height - Target height
-         * @returns {Promise<Buffer>} Resized image buffer
-         */
-        const resizeImage = async (buffer, width = 300, height = 300) => {
-            try {
-                const sharp = require('sharp');
-                console.log('  📐 Resizing image to', width, 'x', height);
-                return await sharp(buffer)
-                    .resize(width, height, { fit: 'cover' })
-                    .toBuffer();
-            } catch (error) {
-                console.warn('  ⚠️  Image resizing failed, using original:', error.message);
-                return buffer;
-            }
-        };
-
-        // ═══════════════════════════════════════════════════════════════
-        // MESSAGE BUILDER - INTERACTIVE OWNER PROFILE CARD
-        // ═══════════════════════════════════════════════════════════════
-        const sendProfileMessage = async () => {
-            let profileImage = null;
-
-            // Step 1: Try to load local image first
-            console.log('\n  [Step 1] Loading profile image...');
-            const localImage = getLocalImage();
-            if (localImage) {
-                try {
-                    profileImage = await resizeImage(localImage, 300, 300);
-                    console.log('  ✅ Profile image ready from local storage');
-                } catch (error) {
-                    console.error('  ❌ Failed to process local image:', error.message);
-                }
-            }
-
-            // Step 2: Fallback to remote image if local failed
-            if (!profileImage) {
-                try {
-                    console.log('  [Step 2] Attempting remote image fallback...');
-                    const remoteBuffer = await fetchRemoteImage(OMMY_IMAGE_URL);
-                    profileImage = await resizeImage(remoteBuffer, 300, 300);
-                    console.log('  ✅ Profile image loaded from remote source');
-                } catch (error) {
-                    console.warn('  ⚠️  Remote image fallback failed:', error.message);
-                }
-            }
-
-            // Step 3: Build the profile card with the shared message builder.
-            const builder = new ButtonV2(sock)
-                .setTitle(CONFIG.OWNER.NAME)
-                .setSubtitle(CONFIG.OWNER.TITLE)
-                .setBody(statusMessage)
-                .setFooter(CONFIG.FOOTER)
-                .setContextInfo({
-                    forwardingScore: 1,
-                    isForwarded: true,
-                });
-
-            if (profileImage) builder.setThumbnail(profileImage);
-
-            const mentionJid = messageKey.participant || messageKey.remoteJid;
-            if (mentionJid) builder.setContextInfo({ mentionedJid: [mentionJid] });
-
-            contactButtons.forEach(({ buttonId, buttonText }) => {
-                builder.button(buttonText.displayText, buttonId);
-            });
-
-            console.log('  [Step 3] Sending owner profile card...');
-            await builder.send(chatId, { quoted: message || undefined, fallbackText: statusMessage });
-            console.log('  ✅ Profile message sent successfully\n');
-        };
-
-        // ═══════════════════════════════════════════════════════════════
-        // EXECUTION - TRY PRIMARY, FALLBACK TO SIMPLE TEXT
-        // ═══════════════════════════════════════════════════════════════
+        // ────────────────────────────────────────────────
+        // 2. IMAGE LOADING (Local -> Remote Fallback)
+        // ────────────────────────────────────────────────
+        let profileImage = null;
         try {
-            console.log('📤 Attempting primary message send method...');
-            await sendProfileMessage();
-        } catch (primaryError) {
-            console.warn('⚠️  Primary method failed:', primaryError?.message || primaryError);
-            console.log('📤 Attempting fallback text message...');
-            
-            try {
-                await sock.sendMessage(chatId, { text: statusMessage }, { quoted: message });
-                console.log('✅ Message sent via fallback method');
-            } catch (fallbackError) {
-                console.error('❌ All send methods failed');
-                console.error('   Primary error:', primaryError?.message);
-                console.error('   Fallback error:', fallbackError?.message);
+            if (hasLocalOmmyImage()) {
+                profileImage = fs.readFileSync(CONFIG.IMAGE_PATH);
+            } else {
+                const response = await axios.get(OMMY_IMAGE_URL, { responseType: 'arraybuffer', timeout: 10000 });
+                profileImage = Buffer.from(response.data);
             }
+        } catch (err) {
+            console.warn('[Owner] Image loading failed, proceeding without thumbnail.');
         }
+
+        // ────────────────────────────────────────────────
+        // 3. SEND MESSAGE
+        // ────────────────────────────────────────────────
+        const builder = new ButtonV2(sock)
+            .setTitle(CONFIG.OWNER.NAME)
+            .setSubtitle(CONFIG.OWNER.TITLE)
+            .setBody(profileText)
+            .setFooter(CONFIG.FOOTER)
+            .setContextInfo({
+                forwardingScore: 1,
+                isForwarded: true,
+                mentionedJid: mentionJid ? [mentionJid] : []
+            });
+
+        if (profileImage) builder.setThumbnail(profileImage);
+
+        // Ongeza vitufe (Buttons)
+        builder.button('☎️ Call Line 1', `phone:${CONFIG.OWNER.PHONE_1}`);
+        builder.button('☎️ Call Line 2', `phone:${CONFIG.OWNER.PHONE_2}`);
+
+        await builder.send(chatId, { quoted: message, fallbackText: profileText });
 
     } catch (error) {
-        console.error('🔴 CRITICAL ERROR in Owner Command:', error?.message || error);
+        console.error('[Owner] Error:', error.message);
         
-        try {
-            const errorMessage = `
-╭─────────────────────────────────╮
-│ ❌ *System Error*
-├─────────────────────────────────┤
-│ Failed to load owner profile
-│ Error: ${error?.message || 'Unknown error'}
-╰─────────────────────────────────╯
-
-Please try again later.
-`.trim();
-
-            await sock.sendMessage(chatId, { text: errorMessage }, { quoted: message });
-        } catch (sendError) {
-            console.error('❌ Could not send error message:', sendError?.message);
-        }
+        // Fallback salama kama mfumo mzima umefeli
+        await sock.sendMessage(chatId, { 
+            text: `❌ *Error*\n\nImeshindikana kupakia profile. Tafadhali jaribu tena baadaye.` 
+        }, { quoted: message }).catch(() => {});
     }
 };
 
