@@ -55,10 +55,10 @@ setInterval(cleanTempFolderIfLarge, 60 * 1000);
 
 function loadAntideleteConfig() {
     try {
-        if (!fs.existsSync(CONFIG_PATH)) return { enabled: false, notifyGroup: false, notifySender: true };
-        return { enabled: false, notifyGroup: false, notifySender: true, ...JSON.parse(fs.readFileSync(CONFIG_PATH)) };
+        if (!fs.existsSync(CONFIG_PATH)) return { enabled: false, notifyGroup: false };
+        return { enabled: false, notifyGroup: false, ...JSON.parse(fs.readFileSync(CONFIG_PATH)) };
     } catch {
-        return { enabled: false, notifyGroup: false, notifySender: true };
+        return { enabled: false, notifyGroup: false };
     }
 }
 
@@ -96,7 +96,7 @@ async function handleAntideleteCommand(sock, chatId, message, match) {
 
     if (!action) {
         return sock.sendMessage(chatId, {
-            text: `*ANTIDELETE*\n\nStatus: ${config.enabled ? '✅ ON' : '❌ OFF'}\nGroup alerts: ${config.notifyGroup ? '✅ ON' : '❌ OFF'}\nSender alerts: ${config.notifySender ? '✅ ON' : '❌ OFF'}\n\n.antidelete on\n.antidelete off\n.antidelete group on/off\n.antidelete sender on/off`
+            text: `*ANTIDELETE*\n\nStatus: ${config.enabled ? '✅ ON' : '❌ OFF'}\nGroup alerts: ${config.notifyGroup ? '✅ ON' : '❌ OFF'}\n\n.antidelete on\n.antidelete off\n.antidelete group on/off`
         }, { quoted: message });
     }
 
@@ -104,8 +104,6 @@ async function handleAntideleteCommand(sock, chatId, message, match) {
     else if (action === 'off') config.enabled = false;
     else if (action === 'group on') config.notifyGroup = true;
     else if (action === 'group off') config.notifyGroup = false;
-    else if (action === 'sender on') config.notifySender = true;
-    else if (action === 'sender off') config.notifySender = false;
     else {
         return sock.sendMessage(chatId, { text: '*Invalid command. Use .antidelete to see usage.*' }, { quoted: message });
     }
@@ -186,7 +184,7 @@ async function storeMessage(sock, message) {
             mediaPath,
             sender,
             group: message.key.remoteJid.endsWith('@g.us') ? message.key.remoteJid : null,
-            chatId: message.key.remoteJid,   // ✅ hifadhi chatId
+            chatId: message.key.remoteJid,
             timestamp: new Date().toISOString()
         });
 
@@ -214,7 +212,7 @@ async function storeMessage(sock, message) {
 }
 
 // ────────────────────────────────────────────────
-// MAIN FIX: HANDLE DELETION - Tuma DM kwa aliyefuta
+// MAIN FIX: HANDLE DELETION (Tuma kwa Owner Tu)
 // ────────────────────────────────────────────────
 async function handleMessageRevocation(sock, revocationMessage) {
     try {
@@ -228,21 +226,24 @@ async function handleMessageRevocation(sock, revocationMessage) {
             || revocationMessage.key.participant
             || revocationMessage.key.remoteJid;
         const chatId = revocationMessage.key.remoteJid;
+        
+        // Pata JID ya Bot/Owner
         const ownerNumber = getOwnerJid(sock);
         if (!ownerNumber) return;
 
-        // ✅ FIX: usiruke kama ni owner mwenyewe (comparison sahihi)
+        // Usiruke kama ni owner mwenyewe (comparison sahihi)
         const ownerNumberRaw = ownerNumber.split('@')[0];
         if (deletedBy === ownerNumber || deletedBy === sock.user?.id || deletedBy.includes(ownerNumberRaw)) {
             return;
         }
 
         const original = messageStore.get(messageId);
+        
+        // Kama ujumbe haukuwa umehifadhiwa (labda bot ilirestart)
         if (!original) {
-            // Hata hivyo, mjulishe owner kuwa ujumbe ulifutwa bila kuwa na copy
             try {
                 await sock.sendMessage(ownerNumber, {
-                    text: `🗑️ *Message Deleted*\n\nBy: @${deletedBy.split('@')[0]}\nChat: ${chatId}\n\n_(Original not captured — bot might have restarted)_`,
+                    text: `🗑️ *MESSAGE DELETED*\n\n👤 Deleted By: @${deletedBy.split('@')[0]}\n💬 Chat: ${chatId}\n\n_(Original message not found in cache)_`,
                     mentions: [deletedBy]
                 });
             } catch {}
@@ -253,7 +254,8 @@ async function handleMessageRevocation(sock, revocationMessage) {
         const senderName = sender.split('@')[0];
         const deletedByName = deletedBy.split('@')[0];
         const isGroup = chatId.endsWith('@g.us');
-        let groupName = '';
+        let groupName = 'Direct Message';
+        
         if (isGroup) {
             try { groupName = (await sock.groupMetadata(chatId)).subject; } catch {}
         }
@@ -269,55 +271,25 @@ async function handleMessageRevocation(sock, revocationMessage) {
             ? `${messageText.slice(0, 2000)}...`
             : messageText;
 
+        // Muundo mpya wa Report (Ujumbe wa kuvutia zaidi)
         const reportText = [
             '╭─〔 🗑️ *DELETED MESSAGE* 〕',
-            `│ 👤 From: @${senderName}`,
-            `│ 🚫 Deleted By: @${deletedByName}`,
-            `│ 🕒 Time: ${time}`,
-            ...(isGroup ? [`│ 👥 Group: ${groupName}`] : []),
-            `│ 📦 Type: ${original.mediaType || 'text'}`,
+            `│ 👤 *Sender:* @${senderName}`,
+            `│ 🚫 *Deleted By:* @${deletedByName}`,
+            `│ 🕒 *Time:* ${time}`,
+            `│ 💬 *Chat:* ${isGroup ? `Group (${groupName})` : 'DM'}`,
+            `│ 📦 *Type:* ${original.mediaType || 'text'}`,
             '╰────────────────',
             ...(preview ? ['', `> ${preview.replace(/\n/g, '\n> ')}`] : []),
         ].join('\n');
 
         // ────────────────────────────────────────
-        // 1️⃣ TUMA KWA OWNER (kama kawaida)
+        // 🔥 TUMA TU KWENYE NAMBA YA BOT/OWNER
         // ────────────────────────────────────────
         await sendReport(sock, ownerNumber, original, reportText, [deletedBy, sender]);
 
         // ────────────────────────────────────────
-        // 2️⃣ 🔥 TUMA DM KWA ALIYEFUTA (MPYA!)
-        // ────────────────────────────────────────
-        if (config.notifySender !== false) {
-            try {
-                const dmText = [
-                    '⚠️ *UMEFUTA UJUMBE* ⚠️',
-                    '',
-                    `Ujumbe ulioufuta kwenye ${isGroup ? `group *${groupName}*` : 'DM'}:`,
-                    '',
-                    ...(preview ? [`> ${preview.replace(/\n/g, '\n> ')}`] : []),
-                    ...(original.mediaType ? [`\n_(${original.mediaType} imehifadhiwa)_`] : []),
-                    '',
-                    '🤖 *Antidelete imekunasa!*',
-                    `⏰ ${time}`
-                ].join('\n');
-
-                // Tuma maandishi
-                await sock.sendMessage(deletedBy, { text: dmText });
-
-                // Tuma media ikiwa ipo
-                if (original.mediaType && fs.existsSync(original.mediaPath)) {
-                    await sendMedia(sock, deletedBy, original, `📎 *Ujumbe wako uliofutwa* (${original.mediaType})`);
-                }
-
-                console.log(`[Antidelete] DM sent to deleter: ${deletedByName}`);
-            } catch (dmErr) {
-                console.error(`[Antidelete] Failed to DM deleter ${deletedByName}:`, dmErr.message);
-            }
-        }
-
-        // ────────────────────────────────────────
-        // 3️⃣ Taarifa kwa group (kama imeruhusiwa)
+        // Taarifa kwa group (kama imeruhusiwa)
         // ────────────────────────────────────────
         if (config.notifyGroup && isGroup) {
             await sock.sendMessage(chatId, {
